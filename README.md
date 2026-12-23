@@ -154,14 +154,14 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 输出位于 `build\release`：
 
 ```text
-FinOps_0.2.1_Portable.zip     目录版程序
-FinOps_0.2.1_Update.zip       自动升级包
+FinOps_0.2.2_Portable.zip     目录版程序
+FinOps_0.2.2_Update.zip       自动升级包
 latest.json                   自动升级清单
 FinOps\app\FinOps.exe         主程序
 FinOps\updater\FinOpsUpdater.exe  独立更新器
 ```
 
-如已安装 Inno Setup 6，构建脚本还会生成 `FinOps_0.2.1_Setup.exe` 首次安装程序。
+如已安装 Inno Setup 6，构建脚本还会生成 `FinOps_0.2.2_Setup.exe` 首次安装程序。
 
 ## 自动升级
 
@@ -171,7 +171,7 @@ FinOps\updater\FinOpsUpdater.exe  独立更新器
 https://raw.githubusercontent.com/rgem227/finops/main/update/latest.json
 ```
 
-该地址始终不变。每次发版只更新 `update/latest.json` 中的版本、校验值和版本专属下载地址，再上传对应 Release 附件，不需要修改客户端配置。也可以在“系统管理 → 软件升级”配置内网共享文件或其他 HTTP/HTTPS 地址。升级流程：
+该地址始终不变并内置在客户端。每次发版只更新 `update/latest.json` 中的版本、校验值和版本专属下载地址，再上传对应 Release 附件，不需要修改客户端配置。“软件升级”页面只保留检查更新和下载安装操作。内部部署如需覆盖地址，可使用环境变量 `FINOPS_UPDATE_URL`。升级流程：
 
 1. 读取更新清单并比较 `APP_VERSION`。
 2. 下载升级包并校验 SHA-256 和 ZIP 安全路径。

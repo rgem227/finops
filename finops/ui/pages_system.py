@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
 
 from ..services.master import ROLE_NAMES
 from ..services.permissions import ROLE_ORDER
-from ..services.update import DEFAULT_MANIFEST_URL
 from ..config import APP_VERSION
 from .widgets import (
     DataTable,
@@ -461,36 +460,20 @@ class SoftwareUpdatePage(QWidget):
         self.version_label = QLabel("")
         self.version_label.setObjectName("muted")
         root.addWidget(self.version_label)
-        self.url = QLineEdit(
-            self.ctx.system.get_setting(
-                "update.manifest_url", DEFAULT_MANIFEST_URL
-            )
-        )
-        self.url.setPlaceholderText(
-            "例如：\\\\server\\FinOps\\latest.json 或 https://更新服务/latest.json"
-        )
-        root.addWidget(QLabel("更新清单地址"))
-        root.addWidget(self.url)
         actions = QHBoxLayout()
-        self.save_button = button("保存地址")
         self.check_button = button("检查更新", True)
         self.install_button = button("下载并安装", danger=True)
-        self.save_button.clicked.connect(self._save_url)
         self.check_button.clicked.connect(self._check)
         self.install_button.clicked.connect(self._install)
-        self.save_button.setEnabled(
-            self.ctx.permissions.can("system.settings")
-            or self.ctx.permissions.can("system.admin")
-        )
         can_update = (
             self.ctx.permissions.can("system.restore")
             or self.ctx.permissions.can("system.admin")
         )
         self.check_button.setEnabled(
-            self.save_button.isEnabled() or can_update
+            self.ctx.permissions.can("system.settings")
+            or can_update
         )
         self.install_button.setEnabled(False)
-        actions.addWidget(self.save_button)
         actions.addWidget(self.check_button)
         actions.addWidget(self.install_button)
         actions.addStretch(1)
@@ -526,24 +509,8 @@ class SoftwareUpdatePage(QWidget):
             )
         )
 
-    def _save_url(self):
-        try:
-            self.ctx.system.set_setting(
-                "update.manifest_url", self.url.text().strip()
-            )
-            QMessageBox.information(self, "已保存", "更新地址已保存")
-        except Exception as exc:
-            show_error(self, exc)
-
     def _check(self):
         try:
-            if (
-                self.ctx.permissions.can("system.settings")
-                or self.ctx.permissions.can("system.admin")
-            ):
-                self.ctx.system.set_setting(
-                    "update.manifest_url", self.url.text().strip()
-                )
             info = self.ctx.updates.check_update()
             self.update_info = info
             self.notes.setPlainText(info["release_notes"] or "暂无更新说明")

@@ -62,12 +62,8 @@ class UpdateService(BaseService):
 
     def manifest_location(self):
         self._require_update_permission()
-        configured = self.one_row(
-            "SELECT value FROM system_setting WHERE key='update.manifest_url'"
-        )
         location = str(
             os.environ.get("FINOPS_UPDATE_URL")
-            or (configured or {}).get("value")
             or DEFAULT_MANIFEST_URL
         ).strip()
         if not location:

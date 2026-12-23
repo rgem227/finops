@@ -1011,6 +1011,10 @@ class CoreFlowTest(unittest.TestCase):
     def test_default_update_manifest_address_is_stable(self):
         from finops.services.update import DEFAULT_MANIFEST_URL
 
+        SystemService(self.db, self.admin).set_setting(
+            "update.manifest_url",
+            "https://example.com/tag-specific.json",
+        )
         with patch.dict(os.environ, {"FINOPS_UPDATE_URL": ""}):
             service = UpdateService(self.db, self.admin)
             self.assertEqual(
