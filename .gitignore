@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Runtime data and backups (never publish business data)
+finops_data/
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.finops.zip
+*.log
+
+# Business reference files
+/*.xls
+/*.xlsx
+/*.csv
+/*.pdf
+
+# Sensitive reference material
+finops/tools/load_reference_business_data.py
+doc/财务运营分析系统_技术路线方案.md
+doc/verify_costing_model.py
+doc/_verify_result.txt
+
+demo/
+
+# Local screenshots and generated build outputs
+finops_artifacts/
+build/
+dist/
+*.egg-info/
+
+# Local tooling
+.claude/
+.vscode/
+.idea/
+.svn/
+.env
+.env.*
+Thumbs.db
+.DS_Store
