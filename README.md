@@ -157,12 +157,15 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 FinOps_0.2.3_Single.exe       单文件便携版程序
 FinOps_0.2.3_Portable.zip     目录版程序
 FinOps_0.2.3_Update.zip       目录版自动升级包
+FinOps_Windows_x64_0.2.3_Setup.exe  Windows 64位安装程序
 latest.json                   自动升级清单
 FinOps\app\FinOps.exe         主程序
 FinOps\updater\FinOpsUpdater.exe  独立更新器
 ```
 
-如已安装 Inno Setup 6，构建脚本还会生成 `FinOps_0.2.3_Setup.exe` 首次安装程序。
+如已安装 Inno Setup 6，构建脚本会生成
+`FinOps_Windows_x64_0.2.3_Setup.exe`。安装程序按当前用户安装到
+`%LOCALAPPDATA%\Programs\FinOps`，无需管理员权限，并创建开始菜单和可选的桌面快捷方式。
 
 ### 单文件版与目录版
 

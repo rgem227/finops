@@ -89,6 +89,11 @@ $iscc = @(
 if ($iscc) {
     & $iscc (Join-Path $root "packaging\FinOps.iss")
     if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+    $installerName = "FinOps_Windows_x64_${version}_Setup.exe"
+    $installerPath = Join-Path $distRoot $installerName
+    if (-not (Test-Path -LiteralPath $installerPath)) {
+        throw "Installer output not found: $installerPath"
+    }
 } else {
     Write-Warning "Inno Setup 6 is not installed. Portable, single-file and update packages were built without Setup.exe."
 }
