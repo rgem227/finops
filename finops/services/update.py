@@ -12,7 +12,12 @@ import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from ..config import APP_VERSION, data_dir, updates_dir
+from ..config import (
+    APP_VERSION,
+    data_dir,
+    is_single_file_build,
+    updates_dir,
+)
 from ..money import ValidationError
 from .base import BaseService
 from .master import SystemService
@@ -129,11 +134,29 @@ class UpdateService(BaseService):
         version = str(manifest.get("version") or "").strip()
         current_key = _version_key(APP_VERSION)
         latest_key = _version_key(version)
-        checksum = str(manifest.get("sha256") or "").strip().lower()
+        available = latest_key > current_key
+        single_build = is_single_file_build()
+        if single_build and available:
+            download_value = manifest.get("single_download_url")
+            checksum = str(
+                manifest.get("single_sha256") or ""
+            ).strip().lower()
+            if not str(download_value or "").strip():
+                raise ValidationError(
+                    "最新版本暂未提供适配单文件版的升级程序"
+                )
+        else:
+            download_value = manifest.get("download_url")
+            checksum = str(
+                manifest.get("sha256") or ""
+            ).strip().lower()
         if not re.match(r"^[0-9a-f]{64}$", checksum):
-            raise ValidationError("升级清单中的 SHA-256 无效")
+            label = "单文件版 " if single_build and available else ""
+            raise ValidationError(
+                "升级清单中的%sSHA-256 无效" % label
+            )
         download = self._resolve_download(
-            location, manifest.get("download_url")
+            location, download_value
         )
         schema_version = manifest.get("schema_version")
         if schema_version not in (None, ""):
@@ -144,9 +167,10 @@ class UpdateService(BaseService):
         return {
             "current_version": APP_VERSION,
             "version": version,
-            "available": latest_key > current_key,
+            "available": available,
             "download_url": str(download),
             "sha256": checksum,
+            "package_kind": "single" if single_build else "directory",
             "release_notes": str(
                 manifest.get("release_notes") or ""
             ).strip(),
@@ -159,10 +183,15 @@ class UpdateService(BaseService):
         self._require_update_permission()
         url = update_info.get("download_url")
         version = str(update_info.get("version") or "unknown")
+        package_kind = update_info.get("package_kind") or "directory"
         root = self.updates_root or updates_dir()
-        target = root / (
-            "FinOps_%s_Update.zip" % version.replace("/", "_")
+        safe_version = version.replace("/", "_")
+        filename = (
+            "FinOps_%s_Single.exe" % safe_version
+            if package_kind == "single"
+            else "FinOps_%s_Update.zip" % safe_version
         )
+        target = root / filename
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_suffix(target.suffix + ".part")
         try:
@@ -196,14 +225,25 @@ class UpdateService(BaseService):
                 raise ValidationError(
                     "升级包 SHA-256 校验失败，文件可能损坏或被篡改"
                 )
-            if not zipfile.is_zipfile(temporary):
-                raise ValidationError("下载的升级包不是有效 ZIP 文件")
-            with zipfile.ZipFile(temporary, "r") as archive:
-                _safe_zip_names(archive)
-                if "FinOps.exe" not in archive.namelist():
+            if package_kind == "single":
+                if temporary.stat().st_size > 512 * 1024 * 1024:
+                    raise ValidationError("单文件升级程序过大")
+                with temporary.open("rb") as stream:
+                    if stream.read(2) != b"MZ":
+                        raise ValidationError(
+                            "下载的单文件升级程序不是有效 EXE"
+                        )
+            else:
+                if not zipfile.is_zipfile(temporary):
                     raise ValidationError(
-                        "升级包中未找到 FinOps.exe"
+                        "下载的升级包不是有效 ZIP 文件"
                     )
+                with zipfile.ZipFile(temporary, "r") as archive:
+                    _safe_zip_names(archive)
+                    if "FinOps.exe" not in archive.namelist():
+                        raise ValidationError(
+                            "升级包中未找到 FinOps.exe"
+                        )
             os.replace(temporary, target)
         except ValidationError:
             if temporary.exists():
@@ -231,37 +271,70 @@ class UpdateService(BaseService):
             self.db, self.user, files_root=self.files_root
         )
         backup = system.backup_now()
-        app_dir = Path(sys.executable).resolve().parent
-        updater_candidates = [
-            app_dir.parent / "updater" / "FinOpsUpdater.exe",
-            app_dir.parent / "FinOpsUpdater.exe",
-        ]
-        updater = next(
-            (path for path in updater_candidates if path.is_file()),
-            None,
-        )
-        if updater is None:
+        package_kind = update_info.get("package_kind") or "directory"
+        single_build = is_single_file_build()
+        if package_kind == "single" and not single_build:
             raise ValidationError(
-                "未找到独立更新器 FinOpsUpdater.exe"
+                "单文件升级程序不能用于目录版客户端"
             )
-        log_path = updates_dir() / "update.log"
-        command = [
-            str(updater),
-            "--pid",
-            str(os.getpid()),
-            "--package",
-            str(package),
-            "--app-dir",
-            str(app_dir),
-            "--backup",
-            str(backup),
-            "--data-dir",
-            str(data_dir()),
-            "--version",
-            str(update_info.get("version") or ""),
-            "--log",
-            str(log_path),
-        ]
+        if single_build and package_kind != "single":
+            raise ValidationError(
+                "当前为单文件版，升级包类型不匹配"
+            )
+        root = self.updates_root or updates_dir()
+        log_path = root / "update.log"
+        if single_build:
+            updater = self._stage_bundled_updater(root)
+            target_exe = Path(sys.executable).resolve()
+            command = [
+                str(updater),
+                "--single-exe",
+                "--pid",
+                str(os.getpid()),
+                "--package",
+                str(package),
+                "--target-exe",
+                str(target_exe),
+                "--backup",
+                str(backup),
+                "--data-dir",
+                str(data_dir()),
+                "--version",
+                str(update_info.get("version") or ""),
+                "--log",
+                str(log_path),
+            ]
+        else:
+            app_dir = Path(sys.executable).resolve().parent
+            updater_candidates = [
+                app_dir.parent / "updater" / "FinOpsUpdater.exe",
+                app_dir.parent / "FinOpsUpdater.exe",
+            ]
+            updater = next(
+                (path for path in updater_candidates if path.is_file()),
+                None,
+            )
+            if updater is None:
+                raise ValidationError(
+                    "未找到独立更新器 FinOpsUpdater.exe"
+                )
+            command = [
+                str(updater),
+                "--pid",
+                str(os.getpid()),
+                "--package",
+                str(package),
+                "--app-dir",
+                str(app_dir),
+                "--backup",
+                str(backup),
+                "--data-dir",
+                str(data_dir()),
+                "--version",
+                str(update_info.get("version") or ""),
+                "--log",
+                str(log_path),
+            ]
         creationflags = 0
         if os.name == "nt":
             creationflags = (
@@ -279,4 +352,27 @@ class UpdateService(BaseService):
             "backup": backup,
             "updater_pid": process.pid,
             "package": package,
+            "package_kind": package_kind,
         }
+
+    @staticmethod
+    def _stage_bundled_updater(root):
+        bundle_root = getattr(sys, "_MEIPASS", None)
+        source = (
+            Path(bundle_root) / "finops" / "updater" / "FinOpsUpdater.exe"
+            if bundle_root
+            else None
+        )
+        if source is None or not source.is_file():
+            raise ValidationError(
+                "当前单文件版缺少内置更新器，请下载新版单文件程序"
+            )
+        target_dir = Path(root) / "updater"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        target = target_dir / "FinOpsUpdater.exe"
+        temporary = target_dir / (
+            "FinOpsUpdater.%s.tmp" % os.getpid()
+        )
+        shutil.copy2(str(source), str(temporary))
+        os.replace(str(temporary), str(target))
+        return target

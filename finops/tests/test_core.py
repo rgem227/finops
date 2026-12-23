@@ -9,6 +9,7 @@ import unittest
 import zipfile
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from finops.db import Database
@@ -973,9 +974,11 @@ class CoreFlowTest(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        SystemService(self.db, self.admin).set_setting(
-            "update.manifest_url", str(manifest)
+        environment = patch.dict(
+            os.environ, {"FINOPS_UPDATE_URL": str(manifest)}
         )
+        environment.start()
+        self.addCleanup(environment.stop)
         service = UpdateService(
             self.db,
             self.admin,
@@ -1024,6 +1027,110 @@ class CoreFlowTest(unittest.TestCase):
                 DEFAULT_MANIFEST_URL,
                 "https://raw.githubusercontent.com/rgem227/finops/main/update/latest.json",
             )
+
+    def test_single_file_update_manifest_downloads_separate_executable(self):
+        release = Path(self.tmp.name) / "single_release"
+        release.mkdir()
+        single = release / "FinOps_9.9.9_Single.exe"
+        single.write_bytes(b"MZ" + b"single-file-version-9.9.9")
+        digest = hashlib.sha256(single.read_bytes()).hexdigest()
+        manifest = release / "latest.json"
+        manifest.write_text(
+            json.dumps(
+                {
+                    "version": "9.9.9",
+                    "download_url": "FinOps_9.9.9_Update.zip",
+                    "sha256": "1" * 64,
+                    "single_download_url": single.name,
+                    "single_sha256": digest,
+                }
+            ),
+            encoding="utf-8",
+        )
+        with patch(
+            "finops.services.update.is_single_file_build",
+            return_value=True,
+        ), patch.dict(
+            os.environ, {"FINOPS_UPDATE_URL": str(manifest)}
+        ):
+            service = UpdateService(
+                self.db,
+                self.admin,
+                updates_root=Path(self.tmp.name) / "single_updates",
+            )
+            info = service.check_update()
+            self.assertEqual(info["package_kind"], "single")
+            self.assertEqual(info["sha256"], digest)
+            self.assertTrue(
+                info["download_url"].endswith("FinOps_9.9.9_Single.exe")
+            )
+            downloaded = service.download_update(info)
+            self.assertEqual(
+                downloaded.name, "FinOps_9.9.9_Single.exe"
+            )
+            self.assertEqual(downloaded.read_bytes(), single.read_bytes())
+            bad_info = dict(info, sha256="0" * 64)
+            with self.assertRaises(ValidationError):
+                service.download_update(bad_info)
+
+    def test_single_file_updater_replaces_executable(self):
+        from finops.updater import apply_single_update
+
+        root = Path(self.tmp.name) / "portable_single"
+        root.mkdir()
+        target = root / "FinOps.exe"
+        target.write_bytes(b"MZ-old")
+        package = root / "new.exe"
+        package.write_bytes(b"MZ-new")
+        process = SimpleNamespace(poll=lambda: None, returncode=0)
+        args = SimpleNamespace(
+            pid=0,
+            target_exe=str(target),
+            package=str(package),
+            data_dir=str(root / "data"),
+            backup="",
+            version="9.9.9",
+            log="",
+            single_exe=True,
+        )
+        with patch(
+            "finops.updater.launch_executable", return_value=process
+        ) as launch, patch("finops.updater.time.sleep"):
+            apply_single_update(args)
+        self.assertEqual(target.read_bytes(), b"MZ-new")
+        launch.assert_called_once()
+        self.assertEqual(Path(launch.call_args[0][0]), target.resolve())
+        self.assertEqual(list(root.glob(".*.old_*.exe")), [])
+
+    def test_single_file_updater_rolls_back_failed_start(self):
+        from finops.updater import apply_single_update
+
+        root = Path(self.tmp.name) / "portable_single_rollback"
+        root.mkdir()
+        target = root / "FinOps.exe"
+        target.write_bytes(b"MZ-old")
+        package = root / "new.exe"
+        package.write_bytes(b"MZ-new")
+        failed_process = SimpleNamespace(poll=lambda: 1, returncode=1)
+        restored_process = SimpleNamespace(poll=lambda: None, returncode=0)
+        args = SimpleNamespace(
+            pid=0,
+            target_exe=str(target),
+            package=str(package),
+            data_dir=str(root / "data"),
+            backup="",
+            version="9.9.9",
+            log="",
+            single_exe=True,
+        )
+        with patch(
+            "finops.updater.launch_executable",
+            side_effect=[failed_process, restored_process],
+        ) as launch, patch("finops.updater.time.sleep"):
+            with self.assertRaises(RuntimeError):
+                apply_single_update(args)
+        self.assertEqual(target.read_bytes(), b"MZ-old")
+        self.assertEqual(launch.call_count, 2)
 
     def test_configurable_data_directory_and_migration(self):
         from finops.config import data_dir, set_data_dir

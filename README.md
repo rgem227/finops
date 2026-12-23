@@ -154,14 +154,22 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 输出位于 `build\release`：
 
 ```text
-FinOps_0.2.2_Portable.zip     目录版程序
-FinOps_0.2.2_Update.zip       自动升级包
+FinOps_0.2.3_Single.exe       单文件便携版程序
+FinOps_0.2.3_Portable.zip     目录版程序
+FinOps_0.2.3_Update.zip       目录版自动升级包
 latest.json                   自动升级清单
 FinOps\app\FinOps.exe         主程序
 FinOps\updater\FinOpsUpdater.exe  独立更新器
 ```
 
-如已安装 Inno Setup 6，构建脚本还会生成 `FinOps_0.2.2_Setup.exe` 首次安装程序。
+如已安装 Inno Setup 6，构建脚本还会生成 `FinOps_0.2.3_Setup.exe` 首次安装程序。
+
+### 单文件版与目录版
+
+- `FinOps_0.2.3_Single.exe` 是单文件便携版，复制这一个 EXE 即可运行，不需要 Python 环境。启动时会解压到系统临时目录，启动速度比目录版稍慢。
+- `FinOps_0.2.3_Portable.zip` 是完整目录版，解压后运行 `app\FinOps.exe`，启动更直接，适合长期使用。
+- 两种版本的数据都保存在独立的数据目录中，不会写入程序目录；升级单文件版时只替换该 EXE。
+- 单文件版内置独立更新器；首次运行后，后续版本可在“系统管理 → 软件升级”中自动下载、校验、备份、替换和失败回滚。
 
 ## 自动升级
 
@@ -174,9 +182,9 @@ https://raw.githubusercontent.com/rgem227/finops/main/update/latest.json
 该地址始终不变并内置在客户端。每次发版只更新 `update/latest.json` 中的版本、校验值和版本专属下载地址，再上传对应 Release 附件，不需要修改客户端配置。“软件升级”页面只保留检查更新和下载安装操作。内部部署如需覆盖地址，可使用环境变量 `FINOPS_UPDATE_URL`。升级流程：
 
 1. 读取更新清单并比较 `APP_VERSION`。
-2. 下载升级包并校验 SHA-256 和 ZIP 安全路径。
+2. 目录版下载 `Update.zip` 并校验 SHA-256 和 ZIP 安全路径；单文件版按清单中的 `single_download_url` 下载新的 `Single.exe` 并校验 SHA-256 和 EXE 文件头。
 3. 自动创建数据库、附件和备份整包。
-4. 主程序退出，独立更新器替换程序目录。
+4. 主程序退出；目录版替换程序目录，单文件版在程序所在目录原子替换单个 EXE。
 5. 启动新版并执行健康检查。
 6. 启动失败时恢复旧程序和升级前数据备份。
 
@@ -193,7 +201,9 @@ finops/
   tests/             核心与界面测试
 packaging/
   finops.spec        主程序PyInstaller配置
+  finops_single.spec 单文件主程序PyInstaller配置
   updater.spec       更新器PyInstaller配置
+  updater_single.spec 单文件更新器PyInstaller配置
   FinOps.iss         Inno Setup脚本
   build.ps1          发布包构建脚本
 doc/                 正式版设计和界面功能设计

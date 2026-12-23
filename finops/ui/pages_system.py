@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from ..services.master import ROLE_NAMES
 from ..services.permissions import ROLE_ORDER
-from ..config import APP_VERSION
+from ..config import APP_VERSION, is_single_file_build
 from .widgets import (
     DataTable,
     FormDialog,
@@ -500,12 +500,16 @@ class SoftwareUpdatePage(QWidget):
             schema = conn.execute(
                 "SELECT MAX(version) FROM schema_migration"
             ).fetchone()[0]
+        if getattr(sys, "frozen", False):
+            runtime = "单文件版" if is_single_file_build() else "目录版"
+        else:
+            runtime = "源码"
         self.version_label.setText(
             "当前程序版本：%s　数据库版本：%s　运行方式：%s"
             % (
                 APP_VERSION,
                 schema or "—",
-                "EXE" if getattr(sys, "frozen", False) else "源码",
+                runtime,
             )
         )
 

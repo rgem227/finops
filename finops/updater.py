@@ -53,6 +53,21 @@ def wait_for_pid(pid, timeout=90):
         time.sleep(0.5)
 
 
+def rename_with_retry(source, target, timeout=15):
+    """Rename a file, waiting for a PyInstaller parent process to exit."""
+    source = Path(source)
+    target = Path(target)
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            source.rename(target)
+            return
+        except OSError:
+            if not source.exists() or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.25)
+
+
 def safe_extract(package, destination):
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
@@ -158,21 +173,112 @@ def restore_data_backup(backup_path, data_dir):
         shutil.rmtree(temp, ignore_errors=True)
 
 
-def launch_app(app_dir, data_dir):
-    executable = Path(app_dir) / "FinOps.exe"
+def launch_executable(executable, working_dir, data_dir):
+    executable = Path(executable)
+    working_dir = Path(working_dir)
     env = os.environ.copy()
     env["FINOPS_DATA_DIR"] = str(data_dir)
     return subprocess.Popen(
         [str(executable)],
-        cwd=str(app_dir),
+        cwd=str(working_dir),
         env=env,
     )
 
 
+def launch_app(app_dir, data_dir):
+    return launch_executable(Path(app_dir) / "FinOps.exe", app_dir, data_dir)
+
+
+def apply_single_update(args):
+    """Replace one running single-file EXE and roll it back on failure."""
+    log_message(args.log, "开始升级单文件版到 %s" % args.version)
+    wait_for_pid(args.pid)
+    log_message(args.log, "主程序已退出，替换单文件程序")
+    if not args.target_exe:
+        raise RuntimeError("单文件升级缺少目标程序路径")
+    target = Path(args.target_exe).resolve()
+    package = Path(args.package).resolve()
+    if not target.is_file():
+        raise RuntimeError("未找到当前单文件程序：%s" % target)
+    if not package.is_file():
+        raise RuntimeError("未找到单文件升级程序：%s" % package)
+    parent = target.parent
+    staging = parent / (
+        ".%s.new_%s.exe" % (target.stem, uuid.uuid4().hex)
+    )
+    old = parent / (
+        ".%s.old_%s.exe" % (target.stem, uuid.uuid4().hex)
+    )
+    moved = False
+    try:
+        shutil.copy2(str(package), str(staging))
+        if target.exists():
+            rename_with_retry(target, old)
+            moved = True
+        rename_with_retry(staging, target)
+        process = launch_executable(target, parent, args.data_dir)
+        time.sleep(3)
+        if process.poll() is not None:
+            raise RuntimeError(
+                "新版启动检查失败，退出码 %s" % process.returncode
+            )
+        log_message(args.log, "新版单文件启动成功")
+        if old.exists():
+            try:
+                old.unlink()
+            except OSError as cleanup_exc:
+                log_message(
+                    args.log,
+                    "旧版本文件将在稍后清理：%s" % cleanup_exc,
+                )
+    except Exception as exc:
+        log_message(args.log, "升级失败：%s" % exc)
+        if moved and old.exists():
+            failed = parent / (
+                ".%s.failed_%s.exe"
+                % (target.stem, uuid.uuid4().hex)
+            )
+            try:
+                if target.exists():
+                    rename_with_retry(target, failed)
+                rename_with_retry(old, target)
+                if failed.exists():
+                    failed.unlink()
+                log_message(args.log, "已恢复旧版单文件程序")
+            except Exception as rollback_exc:
+                log_message(
+                    args.log,
+                    "恢复旧版单文件程序失败：%s" % rollback_exc,
+                )
+        try:
+            restore_data_backup(args.backup, args.data_dir)
+            log_message(args.log, "已恢复升级前数据备份")
+        except Exception as restore_exc:
+            log_message(
+                args.log, "恢复数据备份失败：%s" % restore_exc
+            )
+        try:
+            launch_executable(target, parent, args.data_dir)
+        except Exception:
+            pass
+        raise
+    finally:
+        if staging.exists():
+            try:
+                staging.unlink()
+            except OSError:
+                pass
+    log_message(args.log, "单文件版升级完成")
+
+
 def apply_update(args):
+    if getattr(args, "single_exe", False):
+        return apply_single_update(args)
     log_message(args.log, "开始升级到 %s" % args.version)
     wait_for_pid(args.pid)
     log_message(args.log, "主程序已退出，解压升级包")
+    if not args.app_dir:
+        raise RuntimeError("升级程序缺少应用目录")
     app_dir = Path(args.app_dir).resolve()
     parent = app_dir.parent
     staging = parent / (".finops_staging_" + uuid.uuid4().hex)
@@ -217,7 +323,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--pid", type=int, default=0)
     parser.add_argument("--package", required=True)
-    parser.add_argument("--app-dir", required=True)
+    parser.add_argument("--app-dir", default="")
+    parser.add_argument("--single-exe", action="store_true")
+    parser.add_argument("--target-exe", default="")
     parser.add_argument("--backup", default="")
     parser.add_argument("--data-dir", required=True)
     parser.add_argument("--version", default="")

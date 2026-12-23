@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 APP_NAME = "财务运营分析系统"
-APP_VERSION = "0.2.2"
+APP_VERSION = "0.2.3"
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -75,6 +75,16 @@ def data_dir() -> Path:
 
 def database_path() -> Path:
     return data_dir() / "finops.db"
+
+
+def is_single_file_build() -> bool:
+    """Return whether this process was started from the one-file package."""
+    if not getattr(sys, "frozen", False):
+        return False
+    marker = (
+        Path(__file__).resolve().parent / "single_file_marker.txt"
+    )
+    return marker.is_file()
 
 
 def backup_dir() -> Path:
