@@ -154,18 +154,24 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 输出位于 `build\release`：
 
 ```text
-FinOps_0.2.0_Portable.zip     目录版程序
-FinOps_0.2.0_Update.zip       自动升级包
+FinOps_0.2.1_Portable.zip     目录版程序
+FinOps_0.2.1_Update.zip       自动升级包
 latest.json                   自动升级清单
 FinOps\app\FinOps.exe         主程序
 FinOps\updater\FinOpsUpdater.exe  独立更新器
 ```
 
-如已安装 Inno Setup 6，构建脚本还会生成 `FinOps_0.2.0_Setup.exe` 首次安装程序。
+如已安装 Inno Setup 6，构建脚本还会生成 `FinOps_0.2.1_Setup.exe` 首次安装程序。
 
 ## 自动升级
 
-在“系统管理 → 软件升级”配置 `latest.json` 路径，可以是内网共享文件或 HTTP/HTTPS 地址。升级流程：
+客户端默认使用主分支固定地址：
+
+```text
+https://raw.githubusercontent.com/rgem227/finops/main/update/latest.json
+```
+
+该地址始终不变。每次发版只更新 `update/latest.json` 中的版本、校验值和版本专属下载地址，再上传对应 Release 附件，不需要修改客户端配置。也可以在“系统管理 → 软件升级”配置内网共享文件或其他 HTTP/HTTPS 地址。升级流程：
 
 1. 读取更新清单并比较 `APP_VERSION`。
 2. 下载升级包并校验 SHA-256 和 ZIP 安全路径。
@@ -226,6 +232,7 @@ git status --short --ignored
 - 单附件上限50MB。
 - 备份为手动整包备份，暂未提供定时任务和保留周期。
 - 自动升级需要可访问的共享目录或 HTTP 更新源。
+- 发布新版本时必须更新 `update/latest.json` 并上传对应 GitHub Release 资产。
 
 ## License
 

@@ -34,6 +34,7 @@ Copy-Item -LiteralPath (Join-Path $root "RELEASE_NOTES.md") -Destination (Join-P
 
 $version = (& $python -c "from finops.config import APP_VERSION; print(APP_VERSION)").Trim()
 $schema = [int](& $python -c "from finops.schema import MIGRATIONS; print(max(v for v, _ in MIGRATIONS))").Trim()
+$githubRepo = if ($env:FINOPS_GITHUB_REPO) { $env:FINOPS_GITHUB_REPO } else { "rgem227/finops" }
 $updateZip = Join-Path $distRoot ("FinOps_{0}_Update.zip" -f $version)
 $portableZip = Join-Path $distRoot ("FinOps_{0}_Portable.zip" -f $version)
 if (Test-Path $updateZip) { Remove-Item -LiteralPath $updateZip -Force }
@@ -48,7 +49,7 @@ $notes = [System.IO.File]::ReadAllText(
 )
 $manifest = [ordered]@{
     version = $version
-    download_url = [System.IO.Path]::GetFileName($updateZip)
+    download_url = "https://github.com/$githubRepo/releases/download/v$version/FinOps_${version}_Update.zip"
     sha256 = $hash
     schema_version = $schema
     mandatory = $false
@@ -57,6 +58,13 @@ $manifest = [ordered]@{
 $manifestJson = $manifest | ConvertTo-Json -Depth 4
 [System.IO.File]::WriteAllText(
     (Join-Path $distRoot "latest.json"),
+    $manifestJson,
+    (New-Object System.Text.UTF8Encoding($false))
+)
+$updateChannelDir = Join-Path $root "update"
+New-Item -ItemType Directory -Force -Path $updateChannelDir | Out-Null
+[System.IO.File]::WriteAllText(
+    (Join-Path $updateChannelDir "latest.json"),
     $manifestJson,
     (New-Object System.Text.UTF8Encoding($false))
 )

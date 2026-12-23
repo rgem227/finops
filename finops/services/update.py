@@ -18,6 +18,11 @@ from .base import BaseService
 from .master import SystemService
 
 
+DEFAULT_MANIFEST_URL = (
+    "https://raw.githubusercontent.com/rgem227/finops/main/update/latest.json"
+)
+
+
 def _version_key(value):
     parts = str(value or "").strip().split(".")
     if not parts or any(not re.match(r"^\d+$", part) for part in parts):
@@ -57,16 +62,14 @@ class UpdateService(BaseService):
 
     def manifest_location(self):
         self._require_update_permission()
-        location = (
-            os.environ.get("FINOPS_UPDATE_URL")
-            or self.one_row(
-                "SELECT value FROM system_setting WHERE key='update.manifest_url'"
-            )
-            or {}
+        configured = self.one_row(
+            "SELECT value FROM system_setting WHERE key='update.manifest_url'"
         )
-        if isinstance(location, dict):
-            location = location.get("value")
-        location = str(location or "").strip()
+        location = str(
+            os.environ.get("FINOPS_UPDATE_URL")
+            or (configured or {}).get("value")
+            or DEFAULT_MANIFEST_URL
+        ).strip()
         if not location:
             raise ValidationError(
                 "尚未配置更新地址，请填写 latest.json、内网共享目录或 HTTP 地址"

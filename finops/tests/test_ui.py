@@ -246,6 +246,7 @@ class MainWindowSmokeTest(unittest.TestCase):
 
     def test_software_update_page_shows_version_and_controls(self):
         from finops.config import APP_VERSION
+        from finops.services.update import DEFAULT_MANIFEST_URL
 
         page = self.window._page("software_update")
         page.refresh()
@@ -254,6 +255,7 @@ class MainWindowSmokeTest(unittest.TestCase):
         self.assertTrue(page.check_button.isEnabled())
         self.assertFalse(page.install_button.isEnabled())
         self.assertEqual(page.progress.value(), 0)
+        self.assertEqual(page.url.text(), DEFAULT_MANIFEST_URL)
 
     def test_settings_page_exposes_data_directory_migration(self):
         page = self.window._page("settings")

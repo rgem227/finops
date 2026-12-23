@@ -1008,6 +1008,19 @@ class CoreFlowTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             safe_extract(bad_zip, release / "extract")
 
+    def test_default_update_manifest_address_is_stable(self):
+        from finops.services.update import DEFAULT_MANIFEST_URL
+
+        with patch.dict(os.environ, {"FINOPS_UPDATE_URL": ""}):
+            service = UpdateService(self.db, self.admin)
+            self.assertEqual(
+                service.manifest_location(), DEFAULT_MANIFEST_URL
+            )
+            self.assertEqual(
+                DEFAULT_MANIFEST_URL,
+                "https://raw.githubusercontent.com/rgem227/finops/main/update/latest.json",
+            )
+
     def test_configurable_data_directory_and_migration(self):
         from finops.config import data_dir, set_data_dir
 

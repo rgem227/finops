@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from ..services.master import ROLE_NAMES
 from ..services.permissions import ROLE_ORDER
+from ..services.update import DEFAULT_MANIFEST_URL
 from ..config import APP_VERSION
 from .widgets import (
     DataTable,
@@ -461,7 +462,9 @@ class SoftwareUpdatePage(QWidget):
         self.version_label.setObjectName("muted")
         root.addWidget(self.version_label)
         self.url = QLineEdit(
-            self.ctx.system.get_setting("update.manifest_url", "")
+            self.ctx.system.get_setting(
+                "update.manifest_url", DEFAULT_MANIFEST_URL
+            )
         )
         self.url.setPlaceholderText(
             "例如：\\\\server\\FinOps\\latest.json 或 https://更新服务/latest.json"
