@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 APP_NAME = "财务运营分析系统"
-APP_VERSION = "0.2.3"
+APP_VERSION = "0.2.4"
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 

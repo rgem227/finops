@@ -23,9 +23,14 @@ from .base import BaseService
 from .master import SystemService
 
 
-DEFAULT_MANIFEST_URL = (
+GITEE_MANIFEST_URL = (
+    "https://gitee.com/rgem/finops/raw/master/update/latest.json"
+)
+GITHUB_MANIFEST_URL = (
     "https://raw.githubusercontent.com/rgem227/finops/main/update/latest.json"
 )
+DEFAULT_MANIFEST_URLS = (GITEE_MANIFEST_URL, GITHUB_MANIFEST_URL)
+DEFAULT_MANIFEST_URL = DEFAULT_MANIFEST_URLS[0]
 
 
 def _version_key(value):
@@ -65,17 +70,25 @@ class UpdateService(BaseService):
             "当前账号没有软件升级权限",
         )
 
-    def manifest_location(self):
+    def manifest_locations(self):
         self._require_update_permission()
-        location = str(
-            os.environ.get("FINOPS_UPDATE_URL")
-            or DEFAULT_MANIFEST_URL
+        override = str(
+            os.environ.get("FINOPS_UPDATE_URL") or ""
         ).strip()
-        if not location:
+        configured = (override,) if override else DEFAULT_MANIFEST_URLS
+        locations = []
+        for location in configured:
+            value = str(location or "").strip()
+            if value and value not in locations:
+                locations.append(value)
+        if not locations:
             raise ValidationError(
                 "尚未配置更新地址，请填写 latest.json、内网共享目录或 HTTP 地址"
             )
-        return location
+        return tuple(locations)
+
+    def manifest_location(self):
+        return self.manifest_locations()[0]
 
     @staticmethod
     def _is_remote(location):
@@ -120,9 +133,7 @@ class UpdateService(BaseService):
             else base.parent / candidate
         )
 
-    def check_update(self):
-        self._require_update_permission()
-        location = self.manifest_location()
+    def _read_manifest(self, location):
         try:
             manifest = json.loads(
                 self._read_bytes(location).decode("utf-8-sig")
@@ -131,13 +142,16 @@ class UpdateService(BaseService):
             raise
         except Exception as exc:
             raise ValidationError("升级清单格式无效：%s" % exc)
-        version = str(manifest.get("version") or "").strip()
-        current_key = _version_key(APP_VERSION)
-        latest_key = _version_key(version)
-        available = latest_key > current_key
-        single_build = is_single_file_build()
+        if not isinstance(manifest, dict):
+            raise ValidationError("升级清单格式无效：应为 JSON 对象")
+        return manifest
+
+    def _resolve_downloads(
+        self, location, manifest, single_build, available
+    ):
         if single_build and available:
             download_value = manifest.get("single_download_url")
+            mirror_value = manifest.get("gitee_single_download_url")
             checksum = str(
                 manifest.get("single_sha256") or ""
             ).strip().lower()
@@ -147,6 +161,7 @@ class UpdateService(BaseService):
                 )
         else:
             download_value = manifest.get("download_url")
+            mirror_value = manifest.get("gitee_download_url")
             checksum = str(
                 manifest.get("sha256") or ""
             ).strip().lower()
@@ -155,8 +170,23 @@ class UpdateService(BaseService):
             raise ValidationError(
                 "升级清单中的%sSHA-256 无效" % label
             )
-        download = self._resolve_download(
-            location, download_value
+        locations = []
+        if str(mirror_value or "").strip():
+            locations.append(
+                self._resolve_download(location, mirror_value)
+            )
+        primary = self._resolve_download(location, download_value)
+        if primary not in locations:
+            locations.append(primary)
+        return locations, checksum
+
+    def _check_manifest(self, location, current_key, single_build):
+        manifest = self._read_manifest(location)
+        version = str(manifest.get("version") or "").strip()
+        latest_key = _version_key(version)
+        available = latest_key > current_key
+        downloads, checksum = self._resolve_downloads(
+            location, manifest, single_build, available
         )
         schema_version = manifest.get("schema_version")
         if schema_version not in (None, ""):
@@ -168,7 +198,8 @@ class UpdateService(BaseService):
             "current_version": APP_VERSION,
             "version": version,
             "available": available,
-            "download_url": str(download),
+            "download_url": str(downloads[0]),
+            "download_urls": [str(item) for item in downloads],
             "sha256": checksum,
             "package_kind": "single" if single_build else "directory",
             "release_notes": str(
@@ -179,9 +210,80 @@ class UpdateService(BaseService):
             "manifest_location": location,
         }
 
+    def check_update(self):
+        self._require_update_permission()
+        current_key = _version_key(APP_VERSION)
+        single_build = is_single_file_build()
+        locations = self.manifest_locations()
+        failures = []
+        for location in locations:
+            try:
+                return self._check_manifest(
+                    location, current_key, single_build
+                )
+            except ValidationError as exc:
+                failures.append(str(exc))
+        if len(locations) == 1:
+            raise ValidationError(failures[0])
+        detail = "；".join(
+            "地址 %s：%s" % (index, message)
+            for index, message in enumerate(failures, 1)
+        )
+        raise ValidationError("所有升级地址均不可用：%s" % detail)
+
+    def _download_candidate(
+        self, url, temporary, update_info, progress, package_kind
+    ):
+        if self._is_remote(url):
+            with urllib.request.urlopen(url, timeout=30) as response:
+                total = int(response.headers.get("Content-Length") or 0)
+                done = 0
+                with temporary.open("wb") as stream:
+                    while True:
+                        chunk = response.read(1024 * 128)
+                        if not chunk:
+                            break
+                        stream.write(chunk)
+                        done += len(chunk)
+                        if progress:
+                            progress(done, total)
+        else:
+            source = Path(url)
+            if not source.is_file():
+                raise ValidationError("升级包不存在：%s" % source)
+            shutil.copyfile(str(source), str(temporary))
+            if progress:
+                progress(
+                    temporary.stat().st_size,
+                    temporary.stat().st_size,
+                )
+        digest = hashlib.sha256(temporary.read_bytes()).hexdigest()
+        if digest != update_info.get("sha256"):
+            raise ValidationError(
+                "升级包 SHA-256 校验失败，文件可能损坏或被篡改"
+            )
+        if package_kind == "single":
+            if temporary.stat().st_size > 512 * 1024 * 1024:
+                raise ValidationError("单文件升级程序过大")
+            with temporary.open("rb") as stream:
+                if stream.read(2) != b"MZ":
+                    raise ValidationError(
+                        "下载的单文件升级程序不是有效 EXE"
+                    )
+        else:
+            if not zipfile.is_zipfile(temporary):
+                raise ValidationError(
+                    "下载的升级包不是有效 ZIP 文件"
+                )
+            with zipfile.ZipFile(temporary, "r") as archive:
+                _safe_zip_names(archive)
+                if "FinOps.exe" not in archive.namelist():
+                    raise ValidationError(
+                        "升级包中未找到 FinOps.exe"
+                    )
+
     def download_update(self, update_info, progress=None):
         self._require_update_permission()
-        url = update_info.get("download_url")
         version = str(update_info.get("version") or "unknown")
         package_kind = update_info.get("package_kind") or "directory"
         root = self.updates_root or updates_dir()
@@ -194,66 +296,43 @@ class UpdateService(BaseService):
         target = root / filename
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_suffix(target.suffix + ".part")
-        try:
-            if self._is_remote(url):
-                with urllib.request.urlopen(url, timeout=30) as response:
-                    total = int(response.headers.get("Content-Length") or 0)
-                    done = 0
-                    with temporary.open("wb") as stream:
-                        while True:
-                            chunk = response.read(1024 * 128)
-                            if not chunk:
-                                break
-                            stream.write(chunk)
-                            done += len(chunk)
-                            if progress:
-                                progress(done, total)
-            else:
-                source = Path(url)
-                if not source.is_file():
-                    raise ValidationError(
-                        "升级包不存在：%s" % source
-                    )
-                shutil.copyfile(str(source), str(temporary))
-                if progress:
-                    progress(
-                        temporary.stat().st_size,
-                        temporary.stat().st_size,
-                    )
-            digest = hashlib.sha256(temporary.read_bytes()).hexdigest()
-            if digest != update_info.get("sha256"):
-                raise ValidationError(
-                    "升级包 SHA-256 校验失败，文件可能损坏或被篡改"
+        configured_urls = update_info.get("download_urls")
+        if not isinstance(configured_urls, (list, tuple)):
+            configured_urls = [update_info.get("download_url")]
+        urls = []
+        for url in configured_urls:
+            value = str(url or "").strip()
+            if value and value not in urls:
+                urls.append(value)
+        if not urls:
+            raise ValidationError("升级清单缺少下载地址")
+        failures = []
+        for url in urls:
+            if temporary.exists():
+                temporary.unlink()
+            try:
+                self._download_candidate(
+                    url,
+                    temporary,
+                    update_info,
+                    progress,
+                    package_kind,
                 )
-            if package_kind == "single":
-                if temporary.stat().st_size > 512 * 1024 * 1024:
-                    raise ValidationError("单文件升级程序过大")
-                with temporary.open("rb") as stream:
-                    if stream.read(2) != b"MZ":
-                        raise ValidationError(
-                            "下载的单文件升级程序不是有效 EXE"
-                        )
-            else:
-                if not zipfile.is_zipfile(temporary):
-                    raise ValidationError(
-                        "下载的升级包不是有效 ZIP 文件"
-                    )
-                with zipfile.ZipFile(temporary, "r") as archive:
-                    _safe_zip_names(archive)
-                    if "FinOps.exe" not in archive.namelist():
-                        raise ValidationError(
-                            "升级包中未找到 FinOps.exe"
-                        )
-            os.replace(temporary, target)
-        except ValidationError:
-            if temporary.exists():
-                temporary.unlink()
-            raise
-        except Exception as exc:
-            if temporary.exists():
-                temporary.unlink()
-            raise ValidationError("下载升级包失败：%s" % exc)
-        return target
+                os.replace(temporary, target)
+                return target
+            except Exception as exc:
+                if temporary.exists():
+                    temporary.unlink()
+                if isinstance(exc, ValidationError):
+                    failures.append(str(exc))
+                else:
+                    failures.append("下载升级包失败：%s" % exc)
+        if len(failures) == 1:
+            raise ValidationError(failures[0])
+        raise ValidationError(
+            "升级包下载失败（已尝试 %s 个地址）：%s"
+            % (len(failures), "；".join(failures))
+        )
 
     def apply_update(self, update_info, package_path):
         self.require_any_permission(

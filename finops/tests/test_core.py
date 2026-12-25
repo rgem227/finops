@@ -958,12 +958,15 @@ class CoreFlowTest(unittest.TestCase):
         with zipfile.ZipFile(package, "w") as archive:
             archive.writestr("FinOps.exe", b"demo exe")
             archive.writestr("_internal/version.txt", "9.9.9")
+        broken_mirror = release / "FinOps_9.9.9_Gitee_Update.zip"
+        broken_mirror.write_bytes(b"broken mirror package")
         digest = hashlib.sha256(package.read_bytes()).hexdigest()
         manifest = release / "latest.json"
         manifest.write_text(
             json.dumps(
                 {
                     "version": "9.9.9",
+                    "gitee_download_url": broken_mirror.name,
                     "download_url": package.name,
                     "sha256": digest,
                     "schema_version": 99,
@@ -987,9 +990,18 @@ class CoreFlowTest(unittest.TestCase):
         info = service.check_update()
         self.assertTrue(info["available"])
         self.assertEqual(info["version"], "9.9.9")
+        self.assertEqual(
+            info["download_urls"],
+            [str(broken_mirror), str(package)],
+        )
         downloaded = service.download_update(info)
         self.assertTrue(downloaded.is_file())
         self.assertEqual(downloaded.parent.name, "updates")
+        self.assertEqual(downloaded.read_bytes(), package.read_bytes())
+        self.assertEqual(
+            list(downloaded.parent.glob("*.part")),
+            [],
+        )
         manifest.write_text(
             json.dumps(
                 {
@@ -1012,7 +1024,11 @@ class CoreFlowTest(unittest.TestCase):
             safe_extract(bad_zip, release / "extract")
 
     def test_default_update_manifest_address_is_stable(self):
-        from finops.services.update import DEFAULT_MANIFEST_URL
+        from finops.services.update import (
+            DEFAULT_MANIFEST_URLS,
+            GITEE_MANIFEST_URL,
+            GITHUB_MANIFEST_URL,
+        )
 
         SystemService(self.db, self.admin).set_setting(
             "update.manifest_url",
@@ -1021,18 +1037,57 @@ class CoreFlowTest(unittest.TestCase):
         with patch.dict(os.environ, {"FINOPS_UPDATE_URL": ""}):
             service = UpdateService(self.db, self.admin)
             self.assertEqual(
-                service.manifest_location(), DEFAULT_MANIFEST_URL
+                service.manifest_locations(),
+                DEFAULT_MANIFEST_URLS,
             )
             self.assertEqual(
-                DEFAULT_MANIFEST_URL,
+                DEFAULT_MANIFEST_URLS,
+                (GITEE_MANIFEST_URL, GITHUB_MANIFEST_URL),
+            )
+            self.assertEqual(
+                GITEE_MANIFEST_URL,
+                "https://gitee.com/rgem/finops/raw/master/update/latest.json",
+            )
+            self.assertEqual(
+                GITHUB_MANIFEST_URL,
                 "https://raw.githubusercontent.com/rgem227/finops/main/update/latest.json",
             )
+
+    def test_update_manifest_falls_back_to_github(self):
+        from finops.services.update import DEFAULT_MANIFEST_URLS
+
+        payload = json.dumps(
+            {
+                "version": "0.0.0",
+                "download_url": "FinOps_0.0.0_Update.zip",
+                "sha256": "0" * 64,
+            }
+        ).encode("utf-8")
+        service = UpdateService(self.db, self.admin)
+        with patch.dict(
+            os.environ, {"FINOPS_UPDATE_URL": ""}
+        ), patch.object(
+            service,
+            "_read_bytes",
+            side_effect=[ValidationError("Gitee 不可用"), payload],
+        ) as read_manifest:
+            info = service.check_update()
+        self.assertEqual(
+            [call.args[0] for call in read_manifest.call_args_list],
+            list(DEFAULT_MANIFEST_URLS),
+        )
+        self.assertEqual(
+            info["manifest_location"], DEFAULT_MANIFEST_URLS[1]
+        )
+        self.assertEqual(info["version"], "0.0.0")
 
     def test_single_file_update_manifest_downloads_separate_executable(self):
         release = Path(self.tmp.name) / "single_release"
         release.mkdir()
         single = release / "FinOps_9.9.9_Single.exe"
         single.write_bytes(b"MZ" + b"single-file-version-9.9.9")
+        broken_mirror = release / "FinOps_9.9.9_Gitee_Single.exe"
+        broken_mirror.write_bytes(b"MZ-broken-mirror")
         digest = hashlib.sha256(single.read_bytes()).hexdigest()
         manifest = release / "latest.json"
         manifest.write_text(
@@ -1041,6 +1096,7 @@ class CoreFlowTest(unittest.TestCase):
                     "version": "9.9.9",
                     "download_url": "FinOps_9.9.9_Update.zip",
                     "sha256": "1" * 64,
+                    "gitee_single_download_url": broken_mirror.name,
                     "single_download_url": single.name,
                     "single_sha256": digest,
                 }
@@ -1061,8 +1117,9 @@ class CoreFlowTest(unittest.TestCase):
             info = service.check_update()
             self.assertEqual(info["package_kind"], "single")
             self.assertEqual(info["sha256"], digest)
-            self.assertTrue(
-                info["download_url"].endswith("FinOps_9.9.9_Single.exe")
+            self.assertEqual(
+                info["download_urls"],
+                [str(broken_mirror), str(single)],
             )
             downloaded = service.download_update(info)
             self.assertEqual(

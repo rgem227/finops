@@ -42,6 +42,7 @@ Copy-Item -LiteralPath (Join-Path $root "RELEASE_NOTES.md") -Destination (Join-P
 $version = (& $python -c "from finops.config import APP_VERSION; print(APP_VERSION)").Trim()
 $schema = [int](& $python -c "from finops.schema import MIGRATIONS; print(max(v for v, _ in MIGRATIONS))").Trim()
 $githubRepo = if ($env:FINOPS_GITHUB_REPO) { $env:FINOPS_GITHUB_REPO } else { "rgem227/finops" }
+$giteeRepo = if ($env:FINOPS_GITEE_REPO) { $env:FINOPS_GITEE_REPO } else { "rgem/finops" }
 $updateZip = Join-Path $distRoot ("FinOps_{0}_Update.zip" -f $version)
 $portableZip = Join-Path $distRoot ("FinOps_{0}_Portable.zip" -f $version)
 $singleExe = Join-Path $distRoot ("FinOps_{0}_Single.exe" -f $version)
@@ -60,8 +61,10 @@ $notes = [System.IO.File]::ReadAllText(
 )
 $manifest = [ordered]@{
     version = $version
+    gitee_download_url = "https://gitee.com/$giteeRepo/releases/download/v$version/FinOps_${version}_Update.zip"
     download_url = "https://github.com/$githubRepo/releases/download/v$version/FinOps_${version}_Update.zip"
     sha256 = $hash
+    gitee_single_download_url = "https://gitee.com/$giteeRepo/releases/download/v$version/FinOps_${version}_Single.exe"
     single_download_url = "https://github.com/$githubRepo/releases/download/v$version/FinOps_${version}_Single.exe"
     single_sha256 = $singleHash
     schema_version = $schema

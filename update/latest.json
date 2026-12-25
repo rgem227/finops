@@ -1,10 +1,12 @@
 {
-    "version":  "0.2.3",
-    "download_url":  "https://github.com/rgem227/finops/releases/download/v0.2.3/FinOps_0.2.3_Update.zip",
-    "sha256":  "9ba3edd523bb503e6b369aadbfe749e104db7efe54f7a9bb7e592b12112d7200",
-    "single_download_url":  "https://github.com/rgem227/finops/releases/download/v0.2.3/FinOps_0.2.3_Single.exe",
-    "single_sha256":  "41fda682fa57b6cb76ceb845dedc0627384f4fcbb06bdf98513d8d7df7db9c18",
+    "version":  "0.2.4",
+    "gitee_download_url":  "https://gitee.com/rgem/finops/releases/download/v0.2.4/FinOps_0.2.4_Update.zip",
+    "download_url":  "https://github.com/rgem227/finops/releases/download/v0.2.4/FinOps_0.2.4_Update.zip",
+    "sha256":  "0a71add5ff128e0bf5a104ba7abce4d3f1d42225b373d7c8250c34647cd586b4",
+    "gitee_single_download_url":  "https://gitee.com/rgem/finops/releases/download/v0.2.4/FinOps_0.2.4_Single.exe",
+    "single_download_url":  "https://github.com/rgem227/finops/releases/download/v0.2.4/FinOps_0.2.4_Single.exe",
+    "single_sha256":  "ad09b1d0ebb2ddd6b9286d0b7895f9cfbf7ad3be1736758946d34f9ca11015cc",
     "schema_version":  16,
     "mandatory":  false,
-    "release_notes":  "# 财务运营分析系统 0.2.3\n\n- 新增 `FinOps_0.2.3_Single.exe` 单文件便携版，复制一个 EXE 即可运行，无须安装 Python。\n- 单文件版内置更新器，支持在“系统管理 → 软件升级”中自动下载、校验、备份、替换和失败回滚。\n- 升级清单新增单文件版下载地址和校验值；目录版继续使用 `Update.zip`，互不影响。\n- 保留 `0.2.2` 的固定清单地址、升级页精简和升级前自动备份机制。\n- 两种打包版本共用独立数据目录，升级程序不会覆盖数据库和附件。\n\n"
+    "release_notes":  "# 财务运营分析系统 0.2.4\n\n- 升级清单优先从 Gitee 读取，不可用或无效时自动回退到 GitHub。\n- 目录版和单文件版升级包均优先使用 Gitee Release；附件不可用、损坏或校验失败时自动回退到 GitHub。\n- 升级下载统一校验 SHA-256、单文件 EXE 文件头和目录版 ZIP 安全路径，失败尝试会清理临时文件。\n- 发布流程同步支持单文件版、快捷包、安装版、升级包和更新清单。\n- 保留 `0.2.3` 的单文件自动升级、升级前备份和失败回滚能力。\n\n"
 }

@@ -154,38 +154,39 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 输出位于 `build\release`：
 
 ```text
-FinOps_0.2.3_Single.exe       单文件便携版程序
-FinOps_0.2.3_Portable.zip     目录版程序
-FinOps_0.2.3_Update.zip       目录版自动升级包
-FinOps_Windows_x64_0.2.3_Setup.exe  Windows 64位安装程序
+FinOps_0.2.4_Single.exe       单文件便携版程序
+FinOps_0.2.4_Portable.zip     目录版程序
+FinOps_0.2.4_Update.zip       目录版自动升级包
+FinOps_Windows_x64_0.2.4_Setup.exe  Windows 64位安装程序
 latest.json                   自动升级清单
 FinOps\app\FinOps.exe         主程序
 FinOps\updater\FinOpsUpdater.exe  独立更新器
 ```
 
 如已安装 Inno Setup 6，构建脚本会生成
-`FinOps_Windows_x64_0.2.3_Setup.exe`。安装程序按当前用户安装到
+`FinOps_Windows_x64_0.2.4_Setup.exe`。安装程序按当前用户安装到
 `%LOCALAPPDATA%\Programs\FinOps`，无需管理员权限，并创建开始菜单和可选的桌面快捷方式。
 
 ### 单文件版与目录版
 
-- `FinOps_0.2.3_Single.exe` 是单文件便携版，复制这一个 EXE 即可运行，不需要 Python 环境。启动时会解压到系统临时目录，启动速度比目录版稍慢。
-- `FinOps_0.2.3_Portable.zip` 是完整目录版，解压后运行 `app\FinOps.exe`，启动更直接，适合长期使用。
+- `FinOps_0.2.4_Single.exe` 是单文件便携版，复制这一个 EXE 即可运行，不需要 Python 环境。启动时会解压到系统临时目录，启动速度比目录版稍慢。
+- `FinOps_0.2.4_Portable.zip` 是完整目录版，解压后运行 `app\FinOps.exe`，启动更直接，适合长期使用。
 - 两种版本的数据都保存在独立的数据目录中，不会写入程序目录；升级单文件版时只替换该 EXE。
 - 单文件版内置独立更新器；首次运行后，后续版本可在“系统管理 → 软件升级”中自动下载、校验、备份、替换和失败回滚。
 
 ## 自动升级
 
-客户端默认使用主分支固定地址：
+客户端默认使用两个固定清单地址，并按以下顺序尝试：
 
 ```text
+https://gitee.com/rgem/finops/raw/master/update/latest.json
 https://raw.githubusercontent.com/rgem227/finops/main/update/latest.json
 ```
 
-该地址始终不变并内置在客户端。每次发版只更新 `update/latest.json` 中的版本、校验值和版本专属下载地址，再上传对应 Release 附件，不需要修改客户端配置。“软件升级”页面只保留检查更新和下载安装操作。内部部署如需覆盖地址，可使用环境变量 `FINOPS_UPDATE_URL`。升级流程：
+客户端优先读取 Gitee 清单；如果无法访问、清单格式或校验信息无效，再切换到 GitHub 清单。每次发版只需更新 `update/latest.json` 中的版本、校验值和版本专属下载地址，并把升级包同时上传到 Gitee 与 GitHub Release，不需要修改客户端配置。安装时优先尝试清单中的 `gitee_download_url` 或 `gitee_single_download_url`；对应附件不可用或校验失败时，再回退到 GitHub 的 `download_url` 或 `single_download_url`。“软件升级”页面只保留检查更新和下载安装操作。内部部署如需覆盖地址，可使用环境变量 `FINOPS_UPDATE_URL`。升级流程：
 
-1. 读取更新清单并比较 `APP_VERSION`。
-2. 目录版下载 `Update.zip` 并校验 SHA-256 和 ZIP 安全路径；单文件版按清单中的 `single_download_url` 下载新的 `Single.exe` 并校验 SHA-256 和 EXE 文件头。
+1. 按 Gitee、GitHub 的顺序读取更新清单并比较 `APP_VERSION`，采用第一个完整可用的清单。
+2. 按 Gitee、GitHub 的顺序下载升级包。目录版下载 `Update.zip` 并校验 SHA-256 和 ZIP 安全路径；单文件版下载新的 `Single.exe` 并校验 SHA-256 和 EXE 文件头。候选地址不可用或校验失败时自动尝试下一个地址。
 3. 自动创建数据库、附件和备份整包。
 4. 主程序退出；目录版替换程序目录，单文件版在程序所在目录原子替换单个 EXE。
 5. 启动新版并执行健康检查。
@@ -245,7 +246,7 @@ git status --short --ignored
 - 单附件上限50MB。
 - 备份为手动整包备份，暂未提供定时任务和保留周期。
 - 自动升级需要可访问的共享目录或 HTTP 更新源。
-- 发布新版本时必须更新 `update/latest.json` 并上传对应 GitHub Release 资产。
+- 发布新版本时必须更新 `update/latest.json`，并把对应升级包上传为 Gitee Release 和 GitHub Release 资产；Gitee 清单和仓库代码也要保持同步。
 
 ## License
 
