@@ -1,12 +1,14 @@
 {
-    "version":  "0.2.4",
-    "gitee_download_url":  "https://gitee.com/rgem/finops/releases/download/v0.2.4/FinOps_0.2.4_Update.zip",
-    "download_url":  "https://github.com/rgem227/finops/releases/download/v0.2.4/FinOps_0.2.4_Update.zip",
-    "sha256":  "0a71add5ff128e0bf5a104ba7abce4d3f1d42225b373d7c8250c34647cd586b4",
-    "gitee_single_download_url":  "https://gitee.com/rgem/finops/releases/download/v0.2.4/FinOps_0.2.4_Single.exe",
-    "single_download_url":  "https://github.com/rgem227/finops/releases/download/v0.2.4/FinOps_0.2.4_Single.exe",
-    "single_sha256":  "ad09b1d0ebb2ddd6b9286d0b7895f9cfbf7ad3be1736758946d34f9ca11015cc",
+    "version":  "0.2.5",
+    "gitee_download_url":  "https://gitee.com/rgem/finops/releases/download/v0.2.5/FinOps_0.2.5_Update.zip",
+    "download_url":  "https://gitee.com/rgem/finops/releases/download/v0.2.5/FinOps_0.2.5_Update.zip",
+    "github_download_url":  "https://github.com/rgem227/finops/releases/download/v0.2.5/FinOps_0.2.5_Update.zip",
+    "sha256":  "25b3943a3daf1f72e766e74dcfabb6f641b7dbc1abd21141e62bfed6874cc688",
+    "gitee_single_download_url":  "https://gitee.com/rgem/finops/releases/download/v0.2.5/FinOps_0.2.5_Single.exe",
+    "single_download_url":  "https://gitee.com/rgem/finops/releases/download/v0.2.5/FinOps_0.2.5_Single.exe",
+    "github_single_download_url":  "https://github.com/rgem227/finops/releases/download/v0.2.5/FinOps_0.2.5_Single.exe",
+    "single_sha256":  "cfb9d42aa5c9d49eb7739ed5500134f9e784c60718c389ee4fe24cf26c661f7f",
     "schema_version":  16,
     "mandatory":  false,
-    "release_notes":  "# 财务运营分析系统 0.2.4\n\n- 升级清单优先从 Gitee 读取，不可用或无效时自动回退到 GitHub。\n- 目录版和单文件版升级包均优先使用 Gitee Release；附件不可用、损坏或校验失败时自动回退到 GitHub。\n- 升级下载统一校验 SHA-256、单文件 EXE 文件头和目录版 ZIP 安全路径，失败尝试会清理临时文件。\n- 发布流程同步支持单文件版、快捷包、安装版、升级包和更新清单。\n- 保留 `0.2.3` 的单文件自动升级、升级前备份和失败回滚能力。\n\n"
+    "release_notes":  "# 财务运营分析系统 0.2.5\n\n- 修复 `0.2.3` 客户端只从 GitHub 下载升级包时因传输中断而出现 SHA-256 校验失败的问题。\n- 兼容字段 `download_url` 与 `single_download_url` 改指向 Gitee，让旧客户端也能直接使用稳定的 Gitee Release。\n- 新增 `github_download_url` 与 `github_single_download_url`，新版继续支持 Gitee 优先、GitHub 回退。\n- 升级候选在下载失败、文件损坏或哈希不一致时切换下一个地址，并清理失败的临时文件。\n- 继续同时发布单文件版、快捷包、安装版、升级包和更新清单。\n\n"
 }

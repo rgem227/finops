@@ -1,5 +1,5 @@
 #define MyAppName "财务运营分析系统"
-#define MyAppVersion "0.2.4"
+#define MyAppVersion "0.2.5"
 #define MyAppPublisher "FinOps"
 #define MyAppExeName "app\FinOps.exe"
 #define MyAppPlatform "Windows_x64"

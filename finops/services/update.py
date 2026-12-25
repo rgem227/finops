@@ -152,6 +152,9 @@ class UpdateService(BaseService):
         if single_build and available:
             download_value = manifest.get("single_download_url")
             mirror_value = manifest.get("gitee_single_download_url")
+            fallback_value = manifest.get(
+                "github_single_download_url"
+            )
             checksum = str(
                 manifest.get("single_sha256") or ""
             ).strip().lower()
@@ -162,6 +165,7 @@ class UpdateService(BaseService):
         else:
             download_value = manifest.get("download_url")
             mirror_value = manifest.get("gitee_download_url")
+            fallback_value = manifest.get("github_download_url")
             checksum = str(
                 manifest.get("sha256") or ""
             ).strip().lower()
@@ -170,14 +174,27 @@ class UpdateService(BaseService):
             raise ValidationError(
                 "升级清单中的%sSHA-256 无效" % label
             )
-        locations = []
-        if str(mirror_value or "").strip():
-            locations.append(
-                self._resolve_download(location, mirror_value)
-            )
         primary = self._resolve_download(location, download_value)
-        if primary not in locations:
+        mirror = (
+            self._resolve_download(location, mirror_value)
+            if str(mirror_value or "").strip()
+            else None
+        )
+        fallback = (
+            self._resolve_download(location, fallback_value)
+            if str(fallback_value or "").strip()
+            else None
+        )
+        locations = []
+        if mirror is not None:
+            locations.append(mirror)
+            second = fallback if fallback is not None else primary
+            if second not in locations:
+                locations.append(second)
+        else:
             locations.append(primary)
+            if fallback is not None and fallback not in locations:
+                locations.append(fallback)
         return locations, checksum
 
     def _check_manifest(self, location, current_key, single_build):

@@ -967,7 +967,8 @@ class CoreFlowTest(unittest.TestCase):
                 {
                     "version": "9.9.9",
                     "gitee_download_url": broken_mirror.name,
-                    "download_url": package.name,
+                    "download_url": broken_mirror.name,
+                    "github_download_url": package.name,
                     "sha256": digest,
                     "schema_version": 99,
                     "release_notes": "自动化升级测试",
